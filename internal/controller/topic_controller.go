@@ -53,7 +53,7 @@ func (r *TopicReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, fmt.Errorf("get Topic: %w", err)
 	}
 
-	if workloadSuspended(topic) {
+	if suspendBlocksReconcile(topic) {
 		return reconcileWorkloadSuspended(ctx, r.Status(), r.Recorder, topic, topic.Generation)
 	}
 

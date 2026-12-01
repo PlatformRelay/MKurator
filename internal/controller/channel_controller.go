@@ -54,7 +54,7 @@ func (r *ChannelReconciler) reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, fmt.Errorf("get Channel: %w", err)
 	}
 
-	if workloadSuspended(channel) {
+	if suspendBlocksReconcile(channel) {
 		return reconcileWorkloadSuspended(ctx, r.Status(), r.Recorder, channel, channel.Generation)
 	}
 

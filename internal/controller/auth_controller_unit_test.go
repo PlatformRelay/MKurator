@@ -173,6 +173,63 @@ func TestChannelAuthRuleReconciler_DeleteSuccessRemovesFinalizer(t *testing.T) {
 	}
 }
 
+func TestChannelAuthRuleReconciler_DeleteWhileSuspendedRemovesFinalizer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := "mkurator-system"
+	key := types.NamespacedName{Namespace: ns, Name: "dev-app-addressmap"}
+	s := unitSchemeOrFatal(t)
+
+	conn := readyConnForUnit(ns)
+	now := metav1.Now()
+	rule := &messagingv1beta1.ChannelAuthRule{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "dev-app-addressmap",
+			Namespace:         ns,
+			Finalizers:        []string{messagingv1beta1.ChannelAuthRuleFinalizer},
+			DeletionTimestamp: &now,
+		},
+		Spec: messagingv1beta1.ChannelAuthRuleSpec{
+			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
+			ChannelName:   "DEV.APP.SVRCONN.0TLS",
+			RuleType:      messagingv1beta1.ChannelAuthRuleTypeAddressMap,
+			Address:       "*",
+			Suspend:       true,
+		},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(s).
+		WithStatusSubresource(rule, conn).
+		WithObjects(conn, rule).
+		Build()
+
+	spec := toMQChannelAuthSpec(rule)
+	mockAdmin := mqadmintest.NewMockAdmin(t)
+	mockAdmin.EXPECT().DeleteChannelAuth(mock.Anything, spec).Return(nil)
+
+	mockFactory := mqadmintest.NewMockFactory(t)
+	mockFactory.EXPECT().ForConnection(mock.Anything, mock.Anything).Return(mockAdmin, nil)
+
+	rec := &ChannelAuthRuleReconciler{Client: cl, Scheme: s, MQFactory: mockFactory}
+	_, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	if err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	var updated messagingv1beta1.ChannelAuthRule
+	err = cl.Get(ctx, key, &updated)
+	if err == nil {
+		if len(updated.Finalizers) != 0 {
+			t.Fatalf("finalizer should be removed, got %v", updated.Finalizers)
+		}
+		return
+	}
+	if !k8serrors.IsNotFound(err) {
+		t.Fatalf("Get after delete success: %v", err)
+	}
+}
+
 func TestChannelAuthRuleReconciler_AddsFinalizer(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -342,6 +399,64 @@ func TestAuthorityRecordReconciler_DeleteSuccessRemovesFinalizer(t *testing.T) {
 			ObjectType:    messagingv1beta1.AuthorityObjectTypeQueue,
 			Principal:     "app",
 			Authorities:   []string{"GET", "PUT"},
+		},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(s).
+		WithStatusSubresource(auth, conn).
+		WithObjects(conn, auth).
+		Build()
+
+	spec := toMQAuthoritySpec(auth)
+	mockAdmin := mqadmintest.NewMockAdmin(t)
+	mockAdmin.EXPECT().DeleteAuthority(mock.Anything, spec).Return(nil)
+
+	mockFactory := mqadmintest.NewMockFactory(t)
+	mockFactory.EXPECT().ForConnection(mock.Anything, mock.Anything).Return(mockAdmin, nil)
+
+	rec := &AuthorityRecordReconciler{Client: cl, Scheme: s, MQFactory: mockFactory}
+	_, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+	if err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	var updated messagingv1beta1.AuthorityRecord
+	err = cl.Get(ctx, key, &updated)
+	if err == nil {
+		if len(updated.Finalizers) != 0 {
+			t.Fatalf("finalizer should be removed, got %v", updated.Finalizers)
+		}
+		return
+	}
+	if !k8serrors.IsNotFound(err) {
+		t.Fatalf("Get after delete success: %v", err)
+	}
+}
+
+func TestAuthorityRecordReconciler_DeleteWhileSuspendedRemovesFinalizer(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := "mkurator-system"
+	key := types.NamespacedName{Namespace: ns, Name: "app-orders-get-put"}
+	s := unitSchemeOrFatal(t)
+
+	conn := readyConnForUnit(ns)
+	now := metav1.Now()
+	auth := &messagingv1beta1.AuthorityRecord{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "app-orders-get-put",
+			Namespace:         ns,
+			Finalizers:        []string{messagingv1beta1.AuthorityRecordFinalizer},
+			DeletionTimestamp: &now,
+		},
+		Spec: messagingv1beta1.AuthorityRecordSpec{
+			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
+			Profile:       "APP.ORDERS",
+			ObjectType:    messagingv1beta1.AuthorityObjectTypeQueue,
+			Principal:     "app",
+			Authorities:   []string{"GET", "PUT"},
+			Suspend:       true,
 		},
 	}
 

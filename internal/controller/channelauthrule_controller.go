@@ -54,7 +54,7 @@ func (r *ChannelAuthRuleReconciler) reconcile(ctx context.Context, req ctrl.Requ
 		return ctrl.Result{}, fmt.Errorf("get ChannelAuthRule: %w", err)
 	}
 
-	if workloadSuspended(rule) {
+	if suspendBlocksReconcile(rule) {
 		return reconcileWorkloadSuspended(ctx, r.Status(), r.Recorder, rule, rule.Generation)
 	}
 

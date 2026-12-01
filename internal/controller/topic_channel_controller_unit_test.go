@@ -684,6 +684,59 @@ func TestTopicReconciler_Deletion(t *testing.T) {
 	}
 }
 
+func TestTopicReconciler_DeletionWhileSuspended(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := "mkurator-system"
+	key := types.NamespacedName{Namespace: ns, Name: "retail-orders"}
+	s := unitSchemeOrFatal(t)
+
+	now := metav1.Now()
+	conn := readyConnForUnit(ns)
+	topic := &messagingv1beta1.Topic{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "retail-orders",
+			Namespace:         ns,
+			Finalizers:        []string{messagingv1beta1.TopicFinalizer},
+			DeletionTimestamp: &now,
+		},
+		Spec: messagingv1beta1.TopicSpec{
+			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
+			TopicName:     "RETAIL.ORDERS",
+			Suspend:       true,
+		},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(s).
+		WithStatusSubresource(topic, conn).
+		WithObjects(conn, topic).
+		Build()
+
+	mockAdmin := mqadmintest.NewMockAdmin(t)
+	mockAdmin.EXPECT().DeleteTopic(mock.Anything, "RETAIL.ORDERS").Return(nil)
+
+	mockFactory := mqadmintest.NewMockFactory(t)
+	mockFactory.EXPECT().ForConnection(mock.Anything, mock.Anything).Return(mockAdmin, nil)
+
+	rec := &TopicReconciler{Client: cl, Scheme: s, MQFactory: mockFactory}
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	updated := &messagingv1beta1.Topic{}
+	err := cl.Get(ctx, key, updated)
+	if apierrors.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Finalizers) != 0 {
+		t.Fatalf("finalizers = %v", updated.Finalizers)
+	}
+}
+
 func TestChannelReconciler_DefinesWhenMissing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -795,6 +848,61 @@ func TestChannelReconciler_Deletion(t *testing.T) {
 			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
 			ChannelName:   "ORDERS.APP",
 			Type:          messagingv1beta1.ChannelTypeSvrconn,
+		},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(s).
+		WithStatusSubresource(channel, conn).
+		WithObjects(conn, channel).
+		Build()
+
+	spec := toMQChannelSpec(channel)
+	mockAdmin := mqadmintest.NewMockAdmin(t)
+	mockAdmin.EXPECT().DeleteChannel(mock.Anything, spec).Return(nil)
+
+	mockFactory := mqadmintest.NewMockFactory(t)
+	mockFactory.EXPECT().ForConnection(mock.Anything, mock.Anything).Return(mockAdmin, nil)
+
+	rec := &ChannelReconciler{Client: cl, Scheme: s, MQFactory: mockFactory}
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	updated := &messagingv1beta1.Channel{}
+	err := cl.Get(ctx, key, updated)
+	if apierrors.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Finalizers) != 0 {
+		t.Fatalf("finalizers = %v", updated.Finalizers)
+	}
+}
+
+func TestChannelReconciler_DeletionWhileSuspended(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := "mkurator-system"
+	key := types.NamespacedName{Namespace: ns, Name: "orders-app"}
+	s := unitSchemeOrFatal(t)
+
+	now := metav1.Now()
+	conn := readyConnForUnit(ns)
+	channel := &messagingv1beta1.Channel{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "orders-app",
+			Namespace:         ns,
+			Finalizers:        []string{messagingv1beta1.ChannelFinalizer},
+			DeletionTimestamp: &now,
+		},
+		Spec: messagingv1beta1.ChannelSpec{
+			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
+			ChannelName:   "ORDERS.APP",
+			Type:          messagingv1beta1.ChannelTypeSvrconn,
+			Suspend:       true,
 		},
 	}
 

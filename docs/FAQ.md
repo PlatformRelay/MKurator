@@ -66,6 +66,9 @@ Set **`spec.suspend: true`** on a workload CR (`Queue`, `Topic`, `Channel`,
 without deleting it. Status shows `Synced=False` with `Reason=Suspended`. Set
 `spec.suspend: false` (or omit the field) to resume.
 
+Deleting a suspended object still removes it from IBM MQ and clears the
+finalizer. Suspend pauses spec sync. It does not hold the object in `Terminating`.
+
 To force an immediate reconcile after clearing suspend or changing spec, update the
 annotation `messaging.mkurator.dev/reconcile-requested-at` to a new value (for
 example the current UTC time in RFC3339).
