@@ -54,7 +54,7 @@ func (r *AuthorityRecordReconciler) reconcile(ctx context.Context, req ctrl.Requ
 		return ctrl.Result{}, fmt.Errorf("get AuthorityRecord: %w", err)
 	}
 
-	if workloadSuspended(auth) {
+	if suspendBlocksReconcile(auth) {
 		return reconcileWorkloadSuspended(ctx, r.Status(), r.Recorder, auth, auth.Generation)
 	}
 

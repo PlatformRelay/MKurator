@@ -16,6 +16,12 @@ import (
 
 const suspendedMessage = "Reconciliation suspended"
 
+// suspendBlocksReconcile reports spec.suspend while the object is not deleting.
+// A deletion timestamp must fall through so the finalizer can be removed.
+func suspendBlocksReconcile(obj client.Object) bool {
+	return workloadSuspended(obj) && obj.GetDeletionTimestamp().IsZero()
+}
+
 func workloadSuspended(obj client.Object) bool {
 	switch o := obj.(type) {
 	case *messagingv1beta1.Queue:

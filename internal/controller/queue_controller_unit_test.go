@@ -384,6 +384,60 @@ func TestQueueReconciler_Deletion(t *testing.T) {
 	}
 }
 
+func TestQueueReconciler_DeletionWhileSuspended(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := "mkurator-system"
+	key := types.NamespacedName{Namespace: ns, Name: "orders"}
+	s := unitSchemeOrFatal(t)
+
+	now := metav1.Now()
+	conn := readyConnForUnit(ns)
+	q := &messagingv1beta1.Queue{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "orders",
+			Namespace:         ns,
+			Finalizers:        []string{messagingv1beta1.QueueFinalizer},
+			DeletionTimestamp: &now,
+		},
+		Spec: messagingv1beta1.QueueSpec{
+			ConnectionRef: messagingv1beta1.LocalObjectReference{Name: "qm1"},
+			QueueName:     "APP.ORDERS",
+			Type:          messagingv1beta1.QueueTypeLocal,
+			Suspend:       true,
+		},
+	}
+
+	cl := fake.NewClientBuilder().
+		WithScheme(s).
+		WithStatusSubresource(q, conn).
+		WithObjects(conn, q).
+		Build()
+
+	mockAdmin := mqadmintest.NewMockAdmin(t)
+	mockAdmin.EXPECT().DeleteQueue(mock.Anything, mock.Anything).Return(nil)
+
+	mockFactory := mqadmintest.NewMockFactory(t)
+	mockFactory.EXPECT().ForConnection(mock.Anything, mock.Anything).Return(mockAdmin, nil)
+
+	rec := &QueueReconciler{Client: cl, Scheme: s, MQFactory: mockFactory}
+	if _, err := rec.Reconcile(ctx, ctrl.Request{NamespacedName: key}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+
+	updated := &messagingv1beta1.Queue{}
+	err := cl.Get(ctx, key, updated)
+	if apierrors.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Finalizers) != 0 {
+		t.Fatalf("finalizers = %v", updated.Finalizers)
+	}
+}
+
 func TestQueueReconciler_TransientError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

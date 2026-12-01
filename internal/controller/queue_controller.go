@@ -54,7 +54,7 @@ func (r *QueueReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, fmt.Errorf("get Queue: %w", err)
 	}
 
-	if workloadSuspended(q) {
+	if suspendBlocksReconcile(q) {
 		return reconcileWorkloadSuspended(ctx, r.Status(), r.Recorder, q, q.Generation)
 	}
 

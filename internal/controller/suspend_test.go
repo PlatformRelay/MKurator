@@ -37,6 +37,21 @@ func TestWorkloadSuspended(t *testing.T) {
 	}
 }
 
+func TestSuspendBlocksReconcile_DeletionWins(t *testing.T) {
+	now := metav1.Now()
+	q := &messagingv1beta1.Queue{
+		ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now},
+		Spec:       messagingv1beta1.QueueSpec{Suspend: true},
+	}
+	if suspendBlocksReconcile(q) {
+		t.Fatal("deleting object must not take the suspend short-circuit")
+	}
+	q.DeletionTimestamp = nil
+	if !suspendBlocksReconcile(q) {
+		t.Fatal("suspend without deletion must block reconcile")
+	}
+}
+
 func TestPatchSyncedSuspended_AllKinds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
